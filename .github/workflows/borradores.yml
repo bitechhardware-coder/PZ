@@ -26,23 +26,27 @@ jobs:
         run: |
           set -eu
           node --input-type=module <<'JS'
-          import {createPrivateKey,createPublicKey,scryptSync} from 'node:crypto';
-          const seed=scryptSync(process.env.WP_APP_PASSWORD, 'bitechhardware-coder/PZ/editorial/x25519/v1',32);
-          const der=Buffer.concat([Buffer.from('302e020100300506032b656e04220420','hex'),seed]);
-          const key=createPrivateKey({key:der,type:'pkcs8',format:'der'});
-          console.log('Clave pública editorial:',createPublicKey(key).export({format:'der',type:'spki'}).toString('base64'));
-          JS
-          node --input-type=module <<'JS'
           const base = 'https://bitech.cl/wp-json/';
           const index = await fetch(base).then(r => r.json());
           console.log('Application Passwords anunciadas:', Boolean(index.authentication?.['application-passwords']));
           const login=process.env.WP_USERNAME.trim();
           const pass=process.env.WP_APP_PASSWORD.replace(/\s/g,'');
+          if (!/^[A-Za-z0-9]{24}$/.test(pass)) {
+            console.error('WP_APP_PASSWORD no tiene el formato generado por WordPress.');
+            process.exit(1);
+          }
           const authorization='Basic '+Buffer.from(login+':'+pass).toString('base64');
           const r=await fetch(base+'wp/v2/users/me?context=edit&_fields=id',{headers:{authorization},redirect:'error'});
           const json=await r.json().catch(()=>({}));
           console.log('WordPress:',r.status, String(json.code||'').replace(/[^a-z0-9_-]/gi,''));
           if (!r.ok || !json.id) process.exit(1);
+          JS
+          node --input-type=module <<'JS'
+          import {createPrivateKey,createPublicKey,scryptSync} from 'node:crypto';
+          const seed=scryptSync(process.env.WP_APP_PASSWORD, 'bitechhardware-coder/PZ/editorial/x25519/v1',32);
+          const der=Buffer.concat([Buffer.from('302e020100300506032b656e04220420','hex'),seed]);
+          const key=createPrivateKey({key:der,type:'pkcs8',format:'der'});
+          console.log('Clave pública editorial:',createPublicKey(key).export({format:'der',type:'spki'}).toString('base64'));
           JS
       - name: Importar y verificar borrador
         if: ${{ hashFiles('editorial/entrega.json') != '' }}
