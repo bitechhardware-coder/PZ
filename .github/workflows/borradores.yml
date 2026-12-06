@@ -1,0 +1,41 @@
+name: Borradores de Bitech
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/borradores.yml'
+      - 'editorial/entrega.json'
+permissions:
+  contents: read
+concurrency:
+  group: borradores-bitech
+  cancel-in-progress: false
+jobs:
+  borrador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Comprobar acceso editorial y preparar recepción privada
+        env:
+          WP_USERNAME: ${{ secrets.WP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: |
+          set -eu
+          curl --silent --show-error --fail --max-time 30 --user "$WP_USERNAME:$WP_APP_PASSWORD" 'https://bitech.cl/wp-json/wp/v2/users/me?context=edit&_fields=id' | jq -e '.id > 0' >/dev/null
+          node --input-type=module <<'JS'
+          import {createPrivateKey,createPublicKey,scryptSync} from 'node:crypto';
+          const seed=scryptSync(process.env.WP_APP_PASSWORD, 'bitechhardware-coder/PZ/editorial/x25519/v1',32);
+          const der=Buffer.concat([Buffer.from('302e020100300506032b656e04220420','hex'),seed]);
+          const key=createPrivateKey({key:der,type:'pkcs8',format:'der'});
+          console.log('Clave pública editorial:',createPublicKey(key).export({format:'der',type:'spki'}).toString('base64'));
+          JS
+      - name: Importar y verificar borrador
+        if: ${{ hashFiles('editorial/entrega.json') != '' }}
+        env:
+          WP_USERNAME: ${{ secrets.WP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: node editorial/importar.mjs
